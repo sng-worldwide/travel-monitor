@@ -24,6 +24,7 @@
 
   var configured = !!(cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase && /^https:\/\//.test(cfg.supabaseUrl) && cfg.supabaseAnonKey.indexOf("YOUR_") !== 0);
   if (!configured) {
+    document.documentElement.classList.remove("tm-locked");
     onReady(function () {
       var b = document.getElementById("banner");
       if (b) { b.textContent = "Setup needed: add your Supabase project URL and anon key to config.js. Until then, trips you add last only until you close the page."; b.hidden = false; }
@@ -35,82 +36,118 @@
   var client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" }
   });
-  var session = null, guest = false, resolveSession;
+  var session = null, resolveSession;
   var sessionReady = new Promise(function (res) { resolveSession = res; });
 
-  /* ---------- sign-in ---------- */
-  var overlay = null;
-  function showSignIn() {
+  /* ---------- sign-in portal ----------
+     The page starts locked (class tm-locked on <html> hides the app) and only unlocks after a
+     successful sign-in, so nothing of the monitor shows behind the portal. */
+  var portal = null, recovering = false;
+  function lock(on) { document.documentElement.classList.toggle("tm-locked", !!on); }
+  function friendly(err, mode) {
+    var m = String((err && err.message) || ""), c = String((err && err.code) || "");
+    if (/rate|security purposes|too many/i.test(m) || /rate_limit/.test(c)) return "Too many attempts. Wait a minute and try again.";
+    if (/approved list|database error|saving new user|unexpected_failure/i.test(m + " " + c)) return "That email isn't on the approved list. Ask the person who shared Travel Monitor with you to add it.";
+    if (/already registered|already exists|user_already_exists/i.test(m + " " + c)) return "There's already an account for this email. Sign in instead, or reset your password.";
+    if (/not confirmed|email_not_confirmed/i.test(m + " " + c)) return "Confirm your email first using the message Supabase sent you, then sign in.";
+    if (/invalid login|invalid_credentials|invalid grant/i.test(m + " " + c)) return "Email or password is incorrect.";
+    if (/weak|password should|weak_password/i.test(m + " " + c)) return "Choose a stronger password: at least 8 characters, mixing letters and numbers.";
+    if (/signups? not allowed|signup_disabled/i.test(m + " " + c)) return "Account creation is switched off in Supabase. Turn on \u201cAllow new users to sign up\u201d.";
+    if (/fetch|network|failed to/i.test(m)) return "Couldn't reach the server. Check your connection and try again.";
+    return (mode === "up" ? "Couldn't create the account: " : "Couldn't sign in: ") + (m || "unknown error");
+  }
+  function showPortal(view) {
     onReady(function () {
-      if (overlay) return;
-      var email = el("input", { type: "email", id: "tm-email", autocomplete: "email", required: "", placeholder: "you@example.com" });
-      var msg = el("p", { class: "small", role: "status", style: "margin:0;min-height:1.4em" });
-      var send = el("button", { class: "btn primary", type: "submit", text: "Email me a sign-in link" });
-      var form = el("form", { class: "pform", novalidate: "" }, [
-        el("h2", { text: "Sign in to Travel Monitor" }),
-        cfg.inviteOnly !== false ? el("p", { class: "small", style: "margin:0", text: "Travel Monitor is invite-only: sign in with an email address on the approved list. New accounts are created on first sign-in." }) : null,
-        el("p", { class: "small muted", style: "margin:0", text: "Your trips are saved to your account and only you can see them. We'll email you a link; no password needed." }),
-        el("div", { class: "field" }, [el("label", { for: "tm-email", text: "Email" }), email]),
-        msg,
-        el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [
-          send,
-          cfg.googleSignIn ? el("button", { class: "btn", type: "button", text: "Continue with Google", onclick: function () {
-            client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
-          } }) : null,
-          cfg.allowGuest === false ? null : el("button", { class: "btn ghost", type: "button", text: "Try it without saving", onclick: function () {
-            guest = true; window.TM_LOCAL_MSG = "You're trying Travel Monitor without signing in, so trips you add last only until you close the page. Reload to sign in."; hideSignIn(); resolveSession(null);
-          } })
-        ])
-      ]);
+      lock(true);
+      if (portal) portal.remove();
+      view = view || "in";
+      var isUp = view === "up", isReset = view === "reset", isNew = view === "newpass";
+      var email = el("input", { type: "email", id: "tm-email", autocomplete: "email", placeholder: "you@example.com" });
+      var pass = el("input", { type: "password", id: "tm-pass", autocomplete: isUp || isNew ? "new-password" : "current-password", minlength: "8" });
+      var pass2 = el("input", { type: "password", id: "tm-pass2", autocomplete: "new-password", minlength: "8" });
+      var show = el("label", { class: "check small" }, [el("input", { type: "checkbox", onchange: function (e) { pass.type = pass2.type = e.target.checked ? "text" : "password"; } }), document.createTextNode("Show password")]);
+      var msg = el("p", { class: "small tm-msg", role: "status", "aria-live": "polite" });
+      var go = el("button", { class: "btn primary", type: "submit", text: isUp ? "Create account" : isReset ? "Email me a reset link" : isNew ? "Save new password" : "Sign in" });
+      var say = function (t, bad) { msg.textContent = t; msg.style.color = bad ? "var(--bad)" : ""; };
+      var link = function (label, v) { return el("button", { class: "tm-link", type: "button", text: label, onclick: function () { showPortal(v); } }); };
+      var fields = [];
+      if (!isNew) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-email", text: "Email" }), email]));
+      if (!isReset) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-pass", text: isNew ? "New password" : "Password" }), pass]));
+      if (isUp || isNew) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-pass2", text: "Repeat password" }), pass2]));
+      if (!isReset) fields.push(show);
+      var form = el("form", { class: "tm-card", novalidate: "" }, [
+        el("div", {}, [el("h1", { class: "tm-title", text: "Travel Monitor" }), el("p", { class: "muted small", style: "margin:2px 0 0", text: "Visa and tax compliance tracker" })]),
+        el("h2", { text: isUp ? "Create your account" : isReset ? "Reset your password" : isNew ? "Choose a new password" : "Sign in" }),
+        el("p", { class: "small muted", style: "margin:0", text: isUp ? "Accounts are by invitation: use the email address that was approved for you. Your trips are private to your account."
+          : isReset ? "Enter your email and we'll send a link to set a new password."
+          : isNew ? "Enter a new password for your account." : "Sign in with your email and password." })
+      ].concat(fields).concat([msg, el("div", { class: "tm-row" }, [go]),
+        el("div", { class: "tm-alt small" }, isUp ? [document.createTextNode("Already have an account? "), link("Sign in", "in")]
+          : isReset ? [link("Back to sign in", "in")]
+          : isNew ? [] : [document.createTextNode("New here? "), link("Create an account", "up"), document.createTextNode(" \u00b7 "), link("Forgot password?", "reset")])
+      ]));
       form.addEventListener("submit", function (e) {
         e.preventDefault();
-        var v = email.value.trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { msg.textContent = "Enter a valid email address."; msg.style.color = "var(--bad)"; email.focus(); return; }
-        send.disabled = true; msg.style.color = ""; msg.textContent = "Sending…";
-        /* the approved list is enforced in the database: an email not on it can't create an account */
-        client.auth.signInWithOtp({ email: v, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } }).then(function (r) {
-          send.disabled = false;
-          if (r.error) {
-            var m = String(r.error.message || ""), code = String(r.error.code || "");
-            msg.style.color = "var(--bad)";
-            msg.textContent = /rate|security purposes/i.test(m) || code === "over_email_send_rate_limit" ? "Too many sign-in emails. Wait a minute and try again."
-              : /approved list|database error|saving new user|unexpected_failure|signup|sign up|not allowed|not found|otp_disabled/i.test(m + " " + code) ? "That email isn't on the approved list. Ask the person who shared Travel Monitor with you to add it."
-              : "Couldn't send the email: " + m;
-            return;
+        var em = email.value.trim(), pw = pass.value;
+        if (!isNew && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { say("Enter a valid email address.", true); email.focus(); return; }
+        if (!isReset && (isUp || isNew) && pw.length < 8) { say("Use at least 8 characters for your password.", true); pass.focus(); return; }
+        if (!isReset && !isUp && !isNew && !pw) { say("Enter your password.", true); pass.focus(); return; }
+        if ((isUp || isNew) && pw !== pass2.value) { say("The two passwords don't match.", true); pass2.focus(); return; }
+        go.disabled = true; say(isUp ? "Creating your account\u2026" : isReset ? "Sending\u2026" : isNew ? "Saving\u2026" : "Signing in\u2026");
+        var p = isUp ? client.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin + location.pathname } })
+          : isReset ? client.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname })
+          : isNew ? client.auth.updateUser({ password: pw })
+          : client.auth.signInWithPassword({ email: em, password: pw });
+        p.then(function (r) {
+          go.disabled = false;
+          if (r.error) { say(friendly(r.error, isUp ? "up" : "in"), true); return; }
+          if (isReset) { say("If that email has an account, a reset link is on its way. Open it on this device."); return; }
+          if (isNew) { recovering = false; say("Password saved."); unlockWith(r.data && r.data.user ? session : session); return; }
+          if (isUp && !(r.data && r.data.session)) {
+            /* the project still asks new users to confirm their email */
+            if (r.data && r.data.user && Array.isArray(r.data.user.identities) && r.data.user.identities.length === 0) { say("There's already an account for this email. Sign in instead, or reset your password.", true); return; }
+            say("Account created. Check your inbox to confirm your email, then sign in."); return;
           }
-          msg.textContent = "Check your inbox for a sign-in link from Supabase. You can close this tab once you've opened it.";
-        });
+          /* signed in: onAuthStateChange unlocks the page */
+        }, function (err) { go.disabled = false; say(friendly(err, isUp ? "up" : "in"), true); });
       });
-      overlay = el("dialog", { id: "tm-signin", "aria-labelledby": "tm-signin-h" }, [form]);
-      overlay.style.cssText = "border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:0;width:calc(100% - 32px);max-width:460px";
-      overlay.addEventListener("cancel", function (e) { e.preventDefault(); });
-      document.body.appendChild(overlay);
-      try { overlay.showModal(); } catch (e) { overlay.setAttribute("open", ""); }
-      setTimeout(function () { email.focus(); });
+      portal = el("div", { id: "tm-portal", role: "dialog", "aria-modal": "true", "aria-labelledby": "tm-portal-h" }, [form]);
+      form.querySelector("h2").id = "tm-portal-h";
+      document.body.appendChild(portal);
+      setTimeout(function () { (isNew ? pass : email).focus(); });
     });
   }
-  function hideSignIn() { if (overlay) { try { overlay.close(); } catch (e) {} overlay.remove(); overlay = null; } }
+  function hidePortal() { if (portal) { portal.remove(); portal = null; } }
+  function unlockWith(s) {
+    if (!s || recovering) return;
+    session = s; hidePortal(); lock(false); addAccountButton(); resolveSession(s);
+  }
   function addAccountButton() {
     onReady(function () {
       var top = document.querySelector("header.top"); if (!top || document.getElementById("tm-account")) return;
       var who = session && session.user && session.user.email ? session.user.email : "";
       var box = el("div", { id: "tm-account", style: "display:flex;align-items:center;gap:8px;margin-left:auto;font-size:12px;color:var(--muted)" }, [
         el("span", { text: who }),
-        el("button", { class: "btn ghost sm", type: "button", text: "Sign out", onclick: function () { client.auth.signOut().then(function () { location.reload(); }); } })
+        el("button", { class: "btn ghost sm", type: "button", text: "Sign out", onclick: function () { lock(true); client.auth.signOut().then(function () { location.reload(); }, function () { location.reload(); }); } })
       ]);
       top.appendChild(box);
     });
   }
 
-  client.auth.getSession().then(function (r) {
-    if (r.data && r.data.session) { session = r.data.session; addAccountButton(); resolveSession(session); }
-    else showSignIn();
-  }, function () { showSignIn(); });
+  lock(true);
+  var resolved = false;
+  var _resolve = resolveSession; resolveSession = function (v) { if (resolved) return; resolved = true; _resolve(v); };
   client.auth.onAuthStateChange(function (event, s) {
+    if (event === "PASSWORD_RECOVERY") { recovering = true; if (s) session = s; showPortal("newpass"); return; }
     if (s) session = s;
-    if (event === "SIGNED_IN" && s && !guest) { hideSignIn(); addAccountButton(); resolveSession(s); }
-    if (event === "SIGNED_OUT") { session = null; }
+    if ((event === "SIGNED_IN" || event === "INITIAL_SESSION") && s && !recovering) unlockWith(s);
+    if (event === "SIGNED_OUT") { session = null; if (resolved) location.reload(); }
   });
+  client.auth.getSession().then(function (r) {
+    if (recovering) return;
+    if (r.data && r.data.session) unlockWith(r.data.session);
+    else showPortal(/type=recovery/.test(location.hash) ? "newpass" : "in");
+  }, function () { showPortal("in"); });
   function uid() { if (!session || !session.user) throw new Error("not signed in"); return session.user.id; }
 
   /* ---------- documents ---------- */

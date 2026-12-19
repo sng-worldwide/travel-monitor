@@ -315,3 +315,15 @@ select{background:var(--field);border:1px solid var(--line);border-radius:9px;pa
 @media (max-width:760px){ .jetrow{grid-template-columns:minmax(0,1fr)} .clist{max-height:none} }
 @media (max-width:700px){ .dialrow{grid-template-columns:minmax(0,1fr)} .buffer{margin-left:0} }
 @media (max-width:480px){ .big{font-size:52px} .card{padding:16px} }
+
+/* sign-in portal: the app stays hidden until someone signs in */
+html.tm-locked .wrap{display:none!important}
+#tm-portal{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 16px;box-sizing:border-box;background:var(--bg)}
+.tm-card{width:100%;max-width:420px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:26px;display:flex;flex-direction:column;gap:14px;box-shadow:0 10px 30px rgba(0,0,0,.06)}
+.tm-title{font:700 24px/1.2 var(--display);margin:0}
+.tm-card h2{margin:4px 0 0}
+.tm-msg{margin:0;min-height:1.4em}
+.tm-row .btn{width:100%}
+.tm-link{border:0;background:none;color:var(--accent);padding:0;font:inherit;cursor:pointer;text-decoration:underline}
+.tm-alt{color:var(--muted)}
+#tm-portal input[type=email],#tm-portal input[type=password],#tm-portal input[type=text]{background:var(--field);border:1px solid var(--line);border-radius:9px;padding:9px 11px;min-height:42px;width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:inherit}
