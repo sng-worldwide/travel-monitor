@@ -3,7 +3,7 @@
 window.TM_CONFIG = {
   supabaseUrl: "https://jselinreusirnwpmtwnt.supabase.co",
   supabaseAnonKey: "sb_publishable_CrvnyjwMCQTHRS3cWpzlsQ_gQhJfN3W",
-  inviteOnly: true,        // only people you've added in Supabase (Authentication → Users) can sign in
+  inviteOnly: true,        // only emails on your approved list (Supabase table allowed_emails) can sign up
   allowGuest: false,       // true shows "Try it without saving" to anyone who opens the site
   googleSignIn: false,     // true once you've turned on Google under Authentication → Providers
   readDocuments: true      // false hides travel document import (no Claude API costs)
