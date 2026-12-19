@@ -33,8 +33,21 @@
     return;
   }
 
+  /* "Stay signed in": when ticked the sign-in is kept in localStorage and survives closing the browser;
+     when not, it lives in sessionStorage and ends when the tab or browser is closed. */
+  function remember() { try { return localStorage.getItem("tm-remember") !== "0"; } catch (e) { return true; } }
+  function setRemember(on) { try { localStorage.setItem("tm-remember", on ? "1" : "0"); } catch (e) {} }
+  var authStore = {
+    getItem: function (k) {
+      try { var v = sessionStorage.getItem(k); if (v != null) return v; return remember() ? localStorage.getItem(k) : null; } catch (e) { return null; }
+    },
+    setItem: function (k, v) {
+      try { if (remember()) { localStorage.setItem(k, v); sessionStorage.removeItem(k); } else { sessionStorage.setItem(k, v); localStorage.removeItem(k); } } catch (e) {}
+    },
+    removeItem: function (k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
+  };
   var client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit", storage: authStore }
   });
   var session = null, resolveSession;
   var sessionReady = new Promise(function (res) { resolveSession = res; });
@@ -75,6 +88,8 @@
       if (!isReset) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-pass", text: isNew ? "New password" : "Password" }), pass]));
       if (isUp || isNew) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-pass2", text: "Repeat password" }), pass2]));
       if (!isReset) fields.push(show);
+      var stay = el("input", { type: "checkbox", id: "tm-stay" }); stay.checked = remember();
+      if (!isReset && !isNew) fields.push(el("label", { class: "check small", for: "tm-stay" }, [stay, document.createTextNode("Stay signed in on this device")]));
       var form = el("form", { class: "tm-card", novalidate: "" }, [
         el("div", {}, [el("h1", { class: "tm-title", text: "Travel Monitor" }), el("p", { class: "muted small", style: "margin:2px 0 0", text: "Visa and tax compliance tracker" })]),
         el("h2", { text: isUp ? "Create your account" : isReset ? "Reset your password" : isNew ? "Choose a new password" : "Sign in" }),
@@ -94,6 +109,7 @@
         if (!isReset && !isUp && !isNew && !pw) { say("Enter your password.", true); pass.focus(); return; }
         if ((isUp || isNew) && pw !== pass2.value) { say("The two passwords don't match.", true); pass2.focus(); return; }
         go.disabled = true; say(isUp ? "Creating your account\u2026" : isReset ? "Sending\u2026" : isNew ? "Saving\u2026" : "Signing in\u2026");
+        if (!isReset && !isNew) setRemember(stay.checked);
         var p = isUp ? client.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin + location.pathname } })
           : isReset ? client.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname })
           : isNew ? client.auth.updateUser({ password: pw })
@@ -124,13 +140,14 @@
   }
   function addAccountButton() {
     onReady(function () {
-      var top = document.querySelector("header.top"); if (!top || document.getElementById("tm-account")) return;
+      /* centred at the very bottom of the Trip Log, under "How the tracker counts"; other tabs don't show it */
+      var host = document.getElementById("view-tracker"); if (!host || document.getElementById("tm-account")) return;
       var who = session && session.user && session.user.email ? session.user.email : "";
-      var box = el("div", { id: "tm-account", style: "display:flex;align-items:center;gap:8px;margin-left:auto;font-size:12px;color:var(--muted)" }, [
-        el("span", { text: who }),
+      var box = el("div", { id: "tm-account", style: "display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 0 8px;font-size:13px;color:var(--muted);text-align:center" }, [
+        el("span", { text: who ? "Signed in as " + who : "Signed in" }),
         el("button", { class: "btn ghost sm", type: "button", text: "Sign out", onclick: function () { lock(true); client.auth.signOut().then(function () { location.reload(); }, function () { location.reload(); }); } })
       ]);
-      top.appendChild(box);
+      host.appendChild(box);
     });
   }
 
