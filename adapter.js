@@ -92,10 +92,10 @@
       if (!isReset && !isNew) fields.push(el("label", { class: "check small", for: "tm-stay" }, [stay, document.createTextNode("Stay signed in on this device")]));
       var form = el("form", { class: "tm-card", novalidate: "" }, [
         el("div", {}, [el("h1", { class: "tm-title", text: "Travel Monitor" }), el("p", { class: "muted small", style: "margin:2px 0 0", text: "Visa and tax compliance tracker" })]),
-        el("h2", { text: isUp ? "Create your account" : isReset ? "Reset your password" : isNew ? "Choose a new password" : "Sign in" }),
+        el("h2", { text: isUp ? "Create your account" : isReset ? "Reset your password" : isNew ? "Choose a new password" : "User login" }),
         el("p", { class: "small muted", style: "margin:0", text: isUp ? "Accounts are by invitation: use the email address that was approved for you. Your trips are private to your account."
           : isReset ? "Enter your email and we'll send a link to set a new password."
-          : isNew ? "Enter a new password for your account." : "Sign in with your email and password." })
+          : isNew ? "Enter a new password for your account." : "Sign in with your email and password to monitor the situation." })
       ].concat(fields).concat([msg, el("div", { class: "tm-row" }, [go]),
         el("div", { class: "tm-alt small" }, isUp ? [document.createTextNode("Already have an account? "), link("Sign in", "in")]
           : isReset ? [link("Back to sign in", "in")]
