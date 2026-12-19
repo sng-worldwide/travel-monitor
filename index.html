@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="description" content="Visa and tax compliance tracker: Schengen 90/180, tax-year day counts and a map of where you've been.">
+<title>Travel Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Travel Monitor</h1>
+      <p class="muted sub-log">Visa and tax compliance tracker</p><p class="muted sub-wheel">Schengen 90/180 visualiser and stay estimator</p><p class="muted sub-jet">Places you've been</p>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tab-tracker" aria-controls="view-tracker" aria-selected="true" data-view="tracker">Trip Log</button>
+    <button type="button" role="tab" id="tab-dashboard" aria-controls="view-dashboard" aria-selected="false" data-view="dashboard">Schengen Wheel</button>
+    <button type="button" role="tab" id="tab-jetstream" aria-controls="view-jetstream" aria-selected="false" data-view="jetstream">Jetstream</button>
+  </div>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <div class="view" id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+  <section class="card" aria-labelledby="h-bal">
+    <div class="card-head">
+      <div class="asof"><label for="asof" id="h-bal">Balance as of</label><div style="display:flex;gap:6px"><input type="date" id="asof" data-empty-today="1"><button class="btn sm" id="asofToday" type="button">Today</button></div></div>
+      <span class="pill ok" id="status">OK</span></div>
+    <div class="balance">
+      <div class="big num"><span id="left">–</span><small>days left</small></div>
+      <p class="muted" id="balText"></p>
+    </div>
+    <div>
+      <div class="meter" role="img" id="meter" aria-label="Days used out of 90"><i id="meterUsed" style="width:0%"></i></div>
+      <div class="meter-legend num" style="margin-top:6px"><span class="key"><b></b><span id="usedTxt">0 used</span></span><span class="key"><b class="rest"></b><span id="leftTxt">90 left</span></span></div>
+    </div>
+    <div class="dialrow">
+      <div class="dialcol">
+        <svg id="dial" viewBox="0 0 440 440" role="img" aria-label="Year dial showing days in Schengen and the 180-day window"></svg>
+        <div class="dctl">
+          <button class="btn sm" type="button" id="play">Play</button>
+          <button class="btn sm" type="button" id="prev" aria-label="Previous day">&#9664;</button>
+          <button class="btn sm" type="button" id="next" aria-label="Next day">&#9654;</button>
+          <label class="buffer" for="buffer">Safety buffer <input type="number" id="buffer" class="num" min="0" max="60" step="1" value="10" inputmode="numeric"> days</label>
+          <input type="range" id="scrub" step="1" aria-label="Move the date being checked">
+        </div>
+        <div class="dlegend">
+          <span><b style="background:var(--accent)"></b>in the window, counts</span>
+          <span><b style="background:var(--stay-future)"></b>later than the date checked</span>
+          <span><b style="background:var(--bad)"></b>over the limit</span>
+          <span><b style="background:var(--window-fill);border:2px solid var(--window)"></b>180-day window</span>
+          <span><b style="background:var(--ink);width:3px"></b>date being checked</span>
+          <span><b style="background:var(--ink);border-radius:50%;width:9px;height:9px"></b>today</span>
+        </div>
+      </div>
+      <div class="readout">
+        <p class="verdict" id="verdict"></p>
+        <p class="muted num" id="winline"></p>
+        <div class="rcs">
+          <div class="rc"><span class="eyebrow">Dropped off the back</span><span class="v num" id="c1v"></span><span class="d" id="c1d"></span></div>
+          <div class="rc"><span class="eyebrow">Added at the front</span><span class="v num" id="c2v"></span><span class="d" id="c2d"></span></div>
+          <div class="rc net"><span class="eyebrow">Change since the day before</span><span class="v num" id="c3v"></span><span class="d" id="c3d"></span></div>
+        </div>
+        <p class="muted" id="tomorrow"></p>
+      </div>
+    </div>
+    <div>
+      <p class="legend" style="margin-bottom:4px">Days used over the next 180 days, including planned trips</p>
+      <svg class="chart" id="chart" viewBox="0 0 640 170" role="img" aria-label="Forecast of Schengen days used"></svg>
+      <p class="small muted" id="clearTxt"></p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-form">
+    <div class="card-head"><h2 id="h-form">Add a trip</h2><button class="btn ghost sm" id="cancelEdit" type="button" hidden>Cancel edit</button></div>
+    <form id="form" novalidate style="display:flex;flex-direction:column;gap:16px">
+      <div class="field">
+        <label for="country">Country or place</label>
+        <input type="text" id="country" list="countries" placeholder="Spain" autocomplete="off">
+        <datalist id="countries"></datalist>
+      </div>
+      <div class="field">
+        <span class="legend" id="areaLbl">Area</span>
+        <div class="areas" role="radiogroup" aria-labelledby="areaLbl" id="areas"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="entry">Entry date</label><input type="date" id="entry"></div>
+        <div class="field"><label for="exit">Exit date</label><input type="date" id="exit">
+          <div class="chips" id="lens"></div>
+        </div>
+      </div>
+      <div class="field" id="statesField" hidden>
+        <label for="statesIn">US states visited (optional)</label>
+        <input type="text" id="statesIn" list="usStatesList" placeholder="Maine, Massachusetts" autocomplete="off">
+        <datalist id="usStatesList"></datalist>
+        <span class="small muted" id="statesHint">Separate states with commas. Each state you list counts for the whole trip.</span>
+      </div>
+      <label class="check"><input type="checkbox" id="ongoing"> I'm still there (no exit date yet)</label>
+      <div class="preview" id="preview">Pick an area and dates to see what this trip does to your balance.</div>
+      <div class="actions"><button class="btn primary" id="save" type="submit">Add trip</button><span class="error" id="formErr" role="alert"></span></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="h-plan">
+    <h2 id="h-plan">How long could I stay?</h2>
+    <div>
+      <p class="legend" style="margin-bottom:4px">Earliest arrival</p>
+      <p id="earliestOut"></p>
+    </div>
+    <div class="planner">
+      <div class="field"><label for="planDate">If I enter Schengen on</label><input type="date" id="planDate"></div>
+      <p class="out" id="planOut"></p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-trips">
+    <div class="card-head"><h2 id="h-trips">Trips</h2><span class="muted small num" id="tripCount"></span></div>
+    <div id="tripList"><p class="empty">Loading your trips…</p></div>
+  </section>
+
+  </div>
+
+  <div class="view" id="view-tracker" role="tabpanel" aria-labelledby="tab-tracker" hidden>
+  <section class="card" aria-labelledby="h-sum">
+    <div class="card-head"><h2 id="h-sum">Summary</h2><span class="muted small num" id="sumAsOf"></span></div>
+    <div class="profline"><span class="small muted" id="profileLine"></span><button class="btn ghost sm" id="profileBtn" type="button">Edit your details</button></div>
+    <div class="sumgrid num" id="sumGrid" tabindex="0" aria-label="Summary tables"></div>
+    <div class="sumslide" id="sumSlide" hidden>
+      <input type="range" id="sumSlider" min="0" max="1000" step="any" value="0" aria-label="Show more summary tables">
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-imp">
+    <div class="card-head"><h2 id="h-imp">Travel document import</h2></div>
+    <p class="small muted">Add boarding passes, flight or booking confirmations, itinerary emails, and CSV exports from travel apps or spreadsheets. Claude reads them and proposes trips for you to review; nothing reaches the tracker until you confirm each trip. The files themselves aren't stored.</p>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="dropHint">
+      <span><b>Drop files here</b> or <span class="link">choose files</span></span>
+      <span class="small muted" id="dropHint">Images, PDFs, CSV files and saved emails (.eml, .txt, .html)</span>
+    </div>
+    <input type="file" id="fileIn" multiple hidden accept="image/jpeg,image/png,image/webp,image/gif,.pdf,application/pdf,.csv,text/csv,.eml,message/rfc822,.txt,text/plain,.html,.htm">
+    <ul class="filelist" id="fileList"></ul>
+    <div class="field"><label for="pasteIn">Paste text or describe a trip</label><textarea id="pasteIn" rows="1" class="oneline" placeholder="e.g. Lisbon 3–10 March, then Madrid until the 20th"></textarea></div>
+    <div class="actions">
+      <button class="btn primary" id="extractBtn" type="button" disabled>Read documents</button>
+      <button class="btn ghost sm" id="stopBtn" type="button" hidden>Stop</button>
+      <span class="small muted" id="extractMsg" role="status">Checking whether Claude is available…</span>
+    </div>
+    <ul class="xnotes" id="extractNotes" hidden></ul>
+  </section>
+
+  <section class="card" aria-labelledby="h-review" id="reviewCard" hidden>
+    <div class="card-head"><h2 id="h-review">To review</h2><span class="muted small num" id="reviewCount"></span></div>
+    <p class="small muted">Before a trip can be added it needs a country, an area, a confirmed entry date, and a confirmed exit date or "Still there". Every question must be resolved: answer it and let Claude apply your answers, or mark it resolved yourself.</p>
+    <div class="rlist" id="reviewList"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-log">
+    <div class="tfoot"><h2 id="h-log">Trips</h2><button class="btn sm" type="button" id="addFromTracker">Add a trip</button></div>
+    <div class="tablewrap">
+      <table class="ttable num">
+        <thead><tr>
+          <th class="l">Area</th><th class="l">Country</th><th class="l">Entry</th><th class="l">Exit</th><th>Days</th><th class="l">Status</th>
+          <th>Schengen used at exit</th><th>Schengen left at exit</th><th class="l">Check</th><th><span class="sr" hidden>Actions</span></th>
+        </tr></thead>
+        <tbody id="logRows"></tbody>
+      </table>
+    </div>
+    <div><button class="btn sm" type="button" id="logMore" hidden></button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:12px">
+      <span class="small muted" style="margin-right:auto">Backup: all your trips and answers in one file, to keep or to move to another copy of Travel Monitor.</span>
+      <button class="btn sm" type="button" id="backupDown">Download backup</button>
+      <button class="btn sm" type="button" id="backupUp">Restore from backup</button>
+      <input type="file" id="backupFile" accept=".json,application/json" hidden>
+    </div>
+    <p class="small muted">Same trips as the Schengen Wheel tab: changes in either tab show in both. Schengen figures count each calendar day once, so overlapping rows don't double count; overlaps are flagged so you can tidy them.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-byarea">
+    <h2 id="h-byarea">Breakdown</h2>
+    <div class="tablewrap"><table class="num"><thead><tr><th>Area</th><th id="thY2">Year to date</th><th id="thPY">Previous year</th><th>Last 365 days</th></tr></thead><tbody id="byAreaRows"></tbody></table></div>
+    <div class="facts num" id="ukFacts"></div>
+    <p class="small muted">The four facts follow the country where you spent the most days in the 365 days to the as-of date. Entry and exit days both count as full days; a row naming several countries counts in full for each. UK tax-year days use the midnight rule, so the departure day is not counted. 183 days is a common residency threshold, but rules differ by country. A tracking aid, not legal or tax advice.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-notes">
+    <h2 id="h-notes">How the tracker counts</h2>
+    <p class="small muted">Entry and exit days both count as full days, which is how Schengen counts them; a travel day between two areas counts for both. Schengen allows 90 days in any rolling 180-day window for visa-free US citizens. Schengen includes Iceland, Liechtenstein, Norway and Switzerland; Ireland and Cyprus go under EU (non-Schengen). The UK visitor check flags a single visit over 180 days as an approximation of the six-month limit. UK tax-year days run 6 April to 5 April and count midnights, so the departure day is not counted; 183 or more makes you UK resident, and lower thresholds can apply depending on your ties. Your details (Edit your details) decide which tables come first: countries you are avoiding, then visa limits that apply to your passport, then your tax countries and the countries where you spend the most time. For people who are not US citizens, the US substantial presence test adds this year's US days, a third of last year's and a sixth of the year before's; 183 or more (with at least 31 this year) usually makes you US tax resident. The USA tax year is the calendar year and counts every day touching the USA, entry and exit included. As a US citizen you are taxed on worldwide income wherever you live, so these days do not decide residency; they matter for the foreign earned income exclusion's physical presence test, which needs 330 full days outside the USA in a 12-month period. Measured over the calendar year, that leaves 35 days in the USA (36 in a leap year), and any 12-month period can be used, so the figure here is a guide. The France tax year is the calendar year and counts every day present, entry and exit included; a row naming several countries (such as "Spain, France") counts in full for France. Spending more than 183 days in France in a year usually makes it your main place of stay, but France can also treat you as resident through your home, work or main economic interests, whatever the day count. Change the "Balance as of" date at the top to see every figure on another day. A tracking aid, not legal or tax advice.</p>
+  </section>
+  </div>
+
+  <div class="view" id="view-jetstream" role="tabpanel" aria-labelledby="tab-jetstream" hidden>
+  <section class="card" id="jetCard" aria-labelledby="h-jet">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div><h2 id="h-jet">Worldview</h2><p class="muted small num" id="jetCaption" style="margin:2px 0 0"></p></div>
+      <button class="btn ghost sm" type="button" id="gFull" aria-label="Show the globe full screen" title="Full screen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+    <div class="jetbar">
+      <div class="seg" role="group" aria-label="Period" id="jetYears"></div>
+      <label class="check"><input type="checkbox" id="jetPlanned"> Include planned stays</label>
+    </div>
+    <div class="jetstats facts num" id="jetStats"></div>
+    <div class="jetrow">
+      <div class="globewrap">
+        <div class="globebox" id="globeBox">
+          <canvas id="globe" role="img" aria-label="Globe of the countries you have travelled to"></canvas>
+          <div class="gtip" id="gtip" hidden></div>
+          <div class="gmsg" id="gmsg">Loading the globe…</div>
+        </div>
+        <div class="gctl">
+          <button class="btn sm" type="button" id="gSpin">Pause spin</button>
+          <button class="btn sm" type="button" id="gZoomOut" aria-label="Zoom out">−</button>
+          <button class="btn sm" type="button" id="gZoomIn" aria-label="Zoom in">+</button>
+          <button class="btn sm" type="button" id="gReset">Reset view</button>
+        </div>
+      </div>
+      <div class="jetside">
+        <div class="cdetail" id="jetDetail" hidden></div>
+        <div><h3 style="margin-bottom:6px">Countries</h3><ol class="clist" id="jetList"></ol></div>
+      </div>
+    </div>
+    <p class="small muted">Drag to turn the globe, scroll or pinch to zoom, and select a country to see its stays. Selecting a country shows the journeys into and out of it in gold, with a plane on each line pointing the way you flew; select it again, or the ocean, to hide them. A stay that names several countries counts in full for each one.</p>
+  </section>
+  </div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+<dialog id="profileDlg" aria-labelledby="pf-h">
+  <form id="profileForm" class="pform" novalidate>
+    <h2 id="pf-h">About you</h2>
+    <p class="small muted" style="margin:0">Your answers decide which visa rules and tax years the tracker puts first. You can change them any time with Edit your details.</p>
+    <div class="field"><label for="pf-cit">What citizenship(s) do you hold?</label><div class="chipin"><span class="chipset"></span><input id="pf-cit" list="pfCountries" autocomplete="off" placeholder="Type a country, then press Enter"></div></div>
+    <div class="field"><label for="pf-res">What is your country of residence?</label><input type="text" id="pf-res" list="pfCountries" autocomplete="off"></div>
+    <div class="field"><label for="pf-tax">What is your tax residency?</label><div class="chipin"><span class="chipset"></span><input id="pf-tax" list="pfCountries" autocomplete="off" placeholder="One or more countries"></div></div>
+    <div class="field"><label for="pf-avoid">Are there any countries or regions you are trying to avoid establishing residency in?</label><div class="chipin"><span class="chipset"></span><input id="pf-avoid" list="pfRegions" autocomplete="off" placeholder="One or more countries, or Schengen area"></div></div>
+    <p class="error" id="pf-err" role="alert" style="margin:0"></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">Save</button><button class="btn ghost" type="button" id="pf-skip">Skip for now</button></div>
+    <p class="small muted" style="margin:0">A tracking aid, not legal or tax advice.</p>
+  </form>
+</dialog>
+<dialog id="confirmDlg" aria-labelledby="cf-h"><div class="cdlg" id="cfBody"></div></dialog>
+<datalist id="pfCountries"></datalist><datalist id="pfRegions"></datalist>
+<script src="config.js"></script>
+<script src="supabase.js"></script>
+<script src="adapter.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
