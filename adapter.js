@@ -33,7 +33,7 @@
   }
 
   var client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" }
   });
   var session = null, guest = false, resolveSession;
   var sessionReady = new Promise(function (res) { resolveSession = res; });
@@ -48,6 +48,7 @@
       var send = el("button", { class: "btn primary", type: "submit", text: "Email me a sign-in link" });
       var form = el("form", { class: "pform", novalidate: "" }, [
         el("h2", { text: "Sign in to Travel Monitor" }),
+        cfg.inviteOnly !== false ? el("p", { class: "small", style: "margin:0", text: "Travel Monitor is invite-only. Use the email address you were invited with." }) : null,
         el("p", { class: "small muted", style: "margin:0", text: "Your trips are saved to your account and only you can see them. We'll email you a link; no password needed." }),
         el("div", { class: "field" }, [el("label", { for: "tm-email", text: "Email" }), email]),
         msg,
@@ -56,7 +57,7 @@
           cfg.googleSignIn ? el("button", { class: "btn", type: "button", text: "Continue with Google", onclick: function () {
             client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
           } }) : null,
-          el("button", { class: "btn ghost", type: "button", text: "Try it without saving", onclick: function () {
+          cfg.allowGuest === false ? null : el("button", { class: "btn ghost", type: "button", text: "Try it without saving", onclick: function () {
             guest = true; window.TM_LOCAL_MSG = "You're trying Travel Monitor without signing in, so trips you add last only until you close the page. Reload to sign in."; hideSignIn(); resolveSession(null);
           } })
         ])
@@ -66,9 +67,17 @@
         var v = email.value.trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { msg.textContent = "Enter a valid email address."; msg.style.color = "var(--bad)"; email.focus(); return; }
         send.disabled = true; msg.style.color = ""; msg.textContent = "Sending…";
-        client.auth.signInWithOtp({ email: v, options: { emailRedirectTo: location.origin + location.pathname } }).then(function (r) {
+        /* invite-only: never create an account from this form, only sign in people already on the list */
+        client.auth.signInWithOtp({ email: v, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: cfg.inviteOnly === false } }).then(function (r) {
           send.disabled = false;
-          if (r.error) { msg.style.color = "var(--bad)"; msg.textContent = /rate/i.test(r.error.message) ? "Too many sign-in emails. Wait a minute and try again." : "Couldn't send the email: " + r.error.message; return; }
+          if (r.error) {
+            var m = String(r.error.message || ""), code = String(r.error.code || "");
+            msg.style.color = "var(--bad)";
+            msg.textContent = /rate|security purposes/i.test(m) || code === "over_email_send_rate_limit" ? "Too many sign-in emails. Wait a minute and try again."
+              : /signup|sign up|not allowed|not found|otp_disabled/i.test(m + " " + code) ? "That email isn't on the invite list. Ask the person who shared Travel Monitor with you to add it."
+              : "Couldn't send the email: " + m;
+            return;
+          }
           msg.textContent = "Check your inbox for a sign-in link from Supabase. You can close this tab once you've opened it.";
         });
       });
