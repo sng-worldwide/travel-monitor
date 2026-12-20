@@ -17,7 +17,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=f03c215f">
 </head>
 <body>
 <noscript><p style="padding:24px;font:16px sans-serif">Travel Monitor needs JavaScript to run.</p></noscript>
@@ -32,7 +32,7 @@
   <div class="tabs" role="tablist" aria-label="Views">
     <button type="button" role="tab" id="tab-tracker" aria-controls="view-tracker" aria-selected="true" data-view="tracker">Trip Log</button>
     <button type="button" role="tab" id="tab-dashboard" aria-controls="view-dashboard" aria-selected="false" data-view="dashboard">Schengen Wheel</button>
-    <button type="button" role="tab" id="tab-jetstream" aria-controls="view-jetstream" aria-selected="false" data-view="jetstream">Jetstream</button>
+    <button type="button" role="tab" id="tab-jetstream" aria-controls="view-jetstream" aria-selected="false" data-view="jetstream">Worldview</button>
   </div>
 
   <div class="banner" id="banner" hidden></div>
@@ -81,7 +81,7 @@
       </div>
     </div>
     <div>
-      <p class="legend" style="margin-bottom:4px">Days used over the next 180 days, including planned trips</p>
+      <p class="chartcap">Days used over next 180 days, including planned trips</p>
       <svg class="chart" id="chart" viewBox="0 0 640 170" role="img" aria-label="Forecast of Schengen days used"></svg>
       <p class="small muted" id="clearTxt"></p>
     </div>
@@ -252,9 +252,9 @@
 </dialog>
 <dialog id="confirmDlg" aria-labelledby="cf-h"><div class="cdlg" id="cfBody"></div></dialog>
 <datalist id="pfCountries"></datalist><datalist id="pfRegions"></datalist>
-<script src="config.js"></script>
+<script src="config.js?v=f565b5be"></script>
 <script src="supabase.js"></script>
-<script src="adapter.js"></script>
-<script src="app.js"></script>
+<script src="adapter.js?v=5c286f1f"></script>
+<script src="app.js?v=e2f78cd4"></script>
 </body>
 </html>
