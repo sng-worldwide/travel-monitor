@@ -119,13 +119,13 @@ function renderDial(set, t){
 
   const outDay = t - WINDOW, out = inS(outDay), inn = inS(t), net = (inn ? 1 : 0) - (out ? 1 : 0), dt = fmt(t, false), od = fmt(outDay, false);
   $("c1v").textContent = od;
-  $("c1d").textContent = out ? "A day inside. One freed." : "A day outside. Nothing freed.";
+  $("c1d").textContent = out ? "Schengen day freed" : "No Schengen day freed";
   $("c2v").textContent = dt;
-  $("c2d").textContent = inn ? "Inside. One used." : "Outside. Nothing used.";
+  $("c2d").textContent = inn ? "Schengen day used" : "No Schengen day used";
   const c3 = $("c3v");
   c3.textContent = net > 0 ? "+1" : net < 0 ? "−1" : "0";
   c3.className = "v num" + (net > 0 ? " pos" : net < 0 ? " neg" : "");
-  $("c3d").textContent = inn && out ? "One used, one freed." : inn ? "One used, none freed." : out ? "None used, one freed." : "Nothing either way.";
+  $("c3d").textContent = inn && out ? "One used, one freed" : inn ? "One used, none freed" : out ? "None used, one freed" : "Nothing either way";
   const v = $("verdict"); let msg;
   if (over && inn) msg = "Overstay on " + dt + ". The window holds " + c + " days, " + (c - LIMIT) + " over the limit.";
   else if (over) msg = "Outside on " + dt + ", but the window still holds " + c + " days.";
@@ -138,8 +138,8 @@ function renderDial(set, t){
   const nOut = inS(ws), cIf = c - (nOut ? 1 : 0) + 1; let tm;
   if (cIf > LIMIT) tm = "Inside the next day? No. The window would hold " + cIf + " days" + (nOut ? "." : ", because the day dropping off (" + fmt(ws, false) + ") was not a day inside.");
   else if (c >= LIMIT) tm = "Inside the next day? Yes, even with 0 days left, but only because " + fmt(ws, false) + " drops off the back and frees one.";
-  else tm = "Inside the next day? Yes, with " + (LIMIT - cIf) + " to spare after that.";
-  $("tomorrow").textContent = tm;
+  else tm = "";
+  $("tomorrow").textContent = tm; $("tomorrow").hidden = !tm;
 }
 function setRange(){
   const today = todayNum(); let lo = today - 200, hi = today + 400;
@@ -269,7 +269,7 @@ function renderProfileLine(){
   if (profile.residence) bits.push("lives in " + profile.residence);
   if (profile.taxResidency.length) bits.push("tax resident in " + profile.taxResidency.join(", "));
   if (profile.avoid.length) bits.push("avoiding residency in " + profile.avoid.join(", "));
-  el.textContent = bits.length ? "Tailored for you: " + bits.join(" · ") + "." : "No details given yet.";
+  el.textContent = bits.length ? "Engineered for you: " + bits.join(" · ") + "." : "No details given yet.";
 }
 function renderTracker(){
   const day = asOf(), today = todayNum(), sch = daySet("Schengen", trips);
@@ -1305,7 +1305,7 @@ function renderBalance(){
   const st = $("status");
   const tight = buffer > 0 && left < buffer;
   st.className = "pill " + (left < 0 ? "bad" : tight ? "warn" : "ok");
-  st.textContent = left < 0 ? "Over the limit" : tight ? "Into your buffer" : "Within the limit";
+  st.textContent = left < 0 ? "Over the limit" : tight ? "Into your buffer" : "Within Schengen limit";
   $("balText").textContent = plural(used, "day") + " used in the 180 days to " + fmt(day) + (day === today ? " (today)." : ".");
   const pct = Math.min(100, used / LIMIT * 100);
   $("meterUsed").style.width = pct + "%";

@@ -60,11 +60,11 @@
   function friendly(err, mode) {
     var m = String((err && err.message) || ""), c = String((err && err.code) || "");
     if (/rate|security purposes|too many/i.test(m) || /rate_limit/.test(c)) return "Too many attempts. Wait a minute and try again.";
-    if (/approved list|database error|saving new user|unexpected_failure/i.test(m + " " + c)) return "That email isn't on the approved list. Ask the person who shared Travel Monitor with you to add it.";
-    if (/already registered|already exists|user_already_exists/i.test(m + " " + c)) return "There's already an account for this email. Sign in instead, or reset your password.";
+    if (/approved list|database error|saving new user|unexpected_failure/i.test(m + " " + c)) return "That email isn't on the approved list. Ask the person who shared WORLDVIEW with you to add it.";
+    if (/already registered|already exists|user_already_exists/i.test(m + " " + c)) return "There's already an account for this email. Sign in instead, or reset your passcode.";
     if (/not confirmed|email_not_confirmed/i.test(m + " " + c)) return "Confirm your email first using the message Supabase sent you, then sign in.";
-    if (/invalid login|invalid_credentials|invalid grant/i.test(m + " " + c)) return "Email or password is incorrect.";
-    if (/weak|password should|weak_password/i.test(m + " " + c)) return "Choose a stronger password: at least 8 characters, mixing letters and numbers.";
+    if (/invalid login|invalid_credentials|invalid grant/i.test(m + " " + c)) return "User ID or passcode is incorrect.";
+    if (/weak|password should|weak_password/i.test(m + " " + c)) return "Choose a stronger passcode: at least 8 characters, mixing letters and numbers.";
     if (/signups? not allowed|signup_disabled/i.test(m + " " + c)) return "Account creation is switched off in Supabase. Turn on \u201cAllow new users to sign up\u201d.";
     if (/fetch|network|failed to/i.test(m)) return "Couldn't reach the server. Check your connection and try again.";
     return (mode === "up" ? "Couldn't create the account: " : "Couldn't sign in: ") + (m || "unknown error");
@@ -74,40 +74,45 @@
       lock(true);
       if (portal) portal.remove();
       view = view || "in";
-      var isUp = view === "up", isReset = view === "reset", isNew = view === "newpass";
-      var email = el("input", { type: "email", id: "tm-email", autocomplete: "email", placeholder: "you@example.com" });
-      var pass = el("input", { type: "password", id: "tm-pass", autocomplete: isUp || isNew ? "new-password" : "current-password", minlength: "8" });
+      var isUp = view === "up", isReset = view === "reset", isNew = view === "newpass", isIn = !isUp && !isReset && !isNew;
+      var email = el("input", { type: "email", id: "tm-email", autocomplete: "email", placeholder: isIn ? "user ID" : "you@example.com", "aria-label": "User ID" });
+      var pass = el("input", { type: "password", id: "tm-pass", placeholder: isIn ? "passcode" : "", "aria-label": isNew ? "New passcode" : "Passcode", autocomplete: isUp || isNew ? "new-password" : "current-password", minlength: "8" });
       var pass2 = el("input", { type: "password", id: "tm-pass2", autocomplete: "new-password", minlength: "8" });
-      var show = el("label", { class: "check small" }, [el("input", { type: "checkbox", onchange: function (e) { pass.type = pass2.type = e.target.checked ? "text" : "password"; } }), document.createTextNode("Show password")]);
+      var show = el("label", { class: "check small" }, [el("input", { type: "checkbox", onchange: function (e) { pass.type = pass2.type = e.target.checked ? "text" : "password"; } }), document.createTextNode("Show passcode")]);
       var msg = el("p", { class: "small tm-msg", role: "status", "aria-live": "polite" });
-      var go = el("button", { class: "btn primary", type: "submit", text: isUp ? "Create account" : isReset ? "Email me a reset link" : isNew ? "Save new password" : "Sign in" });
+      var go = el("button", { class: "btn primary", type: "submit", text: isUp ? "Create account" : isReset ? "Email me a reset link" : isNew ? "Save new passcode" : "Authenticate" });
       var say = function (t, bad) { msg.textContent = t; msg.style.color = bad ? "var(--bad)" : ""; };
       var link = function (label, v) { return el("button", { class: "tm-link", type: "button", text: label, onclick: function () { showPortal(v); } }); };
       var fields = [];
-      if (!isNew) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-email", text: "Email" }), email]));
-      if (!isReset) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-pass", text: isNew ? "New password" : "Password" }), pass]));
-      if (isUp || isNew) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-pass2", text: "Repeat password" }), pass2]));
+      if (!isNew) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-email", text: isIn ? "Sign in to monitor the situation" : "User ID" }), email]));
+      if (!isReset) fields.push(el("div", { class: "field" }, isIn ? [pass] : [el("label", { for: "tm-pass", text: isNew ? "New passcode" : "Passcode" }), pass]));
+      if (isUp || isNew) fields.push(el("div", { class: "field" }, [el("label", { for: "tm-pass2", text: "Repeat passcode" }), pass2]));
       if (!isReset) fields.push(show);
       var stay = el("input", { type: "checkbox", id: "tm-stay" }); stay.checked = remember();
       if (!isReset && !isNew) fields.push(el("label", { class: "check small", for: "tm-stay" }, [stay, document.createTextNode("Stay signed in on this device")]));
       var form = el("form", { class: "tm-card", novalidate: "" }, [
-        el("div", {}, [el("h1", { class: "tm-title", text: "Travel Monitor" }), el("p", { class: "muted small", style: "margin:2px 0 0", text: "Visa and tax compliance tracker" })]),
-        el("h2", { text: isUp ? "Create your account" : isReset ? "Reset your password" : isNew ? "Choose a new password" : "User login" }),
-        el("p", { class: "small muted", style: "margin:0", text: isUp ? "Accounts are by invitation: use the email address that was approved for you. Your trips are private to your account."
-          : isReset ? "Enter your email and we'll send a link to set a new password."
-          : isNew ? "Enter a new password for your account." : "Sign in to monitor the situation." })
+        el("div", { style: isIn ? "margin-bottom:12px" : "" }, [(function () {
+          /* banner image; if it can't load, show the word WORLDVIEW instead */
+          var fallback = function () { var h = el("h1", { class: "tm-title", text: "WORLDVIEW" }); if (img.parentNode) img.parentNode.replaceChild(h, img); };
+          var img = el("img", { class: "tm-banner", alt: "WORLDVIEW", onerror: fallback, src: "worldview-banner.png?v=1" });
+          return img;
+        })()]),
+        isIn ? null : el("h2", { text: isUp ? "Create your account" : isReset ? "Reset your passcode" : "Choose a new passcode" }),
+        isIn ? null : el("p", { class: "small muted", style: "margin:0", text: isUp ? "Accounts are by invitation: use the email address that was approved for you. Your trips are private to your account."
+          : isReset ? "Enter your user ID (your email) and we'll send a link to set a new passcode."
+          : isNew ? "Enter a new passcode for your account." : "Sign in to monitor the situation." })
       ].concat(fields).concat([msg, el("div", { class: "tm-row" }, [go]),
         el("div", { class: "tm-alt small" }, isUp ? [document.createTextNode("Already have an account? "), link("Sign in", "in")]
           : isReset ? [link("Back to sign in", "in")]
-          : isNew ? [] : [document.createTextNode("New here? "), link("Create an account", "up"), document.createTextNode(" \u00b7 "), link("Forgot password?", "reset")])
+          : isNew ? [] : [link("Enrol", "up"), document.createTextNode(" \u00b7 "), link("Forgot passcode?", "reset")])
       ]));
       form.addEventListener("submit", function (e) {
         e.preventDefault();
         var em = email.value.trim(), pw = pass.value;
         if (!isNew && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { say("Enter a valid email address.", true); email.focus(); return; }
-        if (!isReset && (isUp || isNew) && pw.length < 8) { say("Use at least 8 characters for your password.", true); pass.focus(); return; }
-        if (!isReset && !isUp && !isNew && !pw) { say("Enter your password.", true); pass.focus(); return; }
-        if ((isUp || isNew) && pw !== pass2.value) { say("The two passwords don't match.", true); pass2.focus(); return; }
+        if (!isReset && (isUp || isNew) && pw.length < 8) { say("Use at least 8 characters for your passcode.", true); pass.focus(); return; }
+        if (!isReset && !isUp && !isNew && !pw) { say("Enter your passcode.", true); pass.focus(); return; }
+        if ((isUp || isNew) && pw !== pass2.value) { say("The two passcodes don't match.", true); pass2.focus(); return; }
         go.disabled = true; say(isUp ? "Creating your account\u2026" : isReset ? "Sending\u2026" : isNew ? "Saving\u2026" : "Signing in\u2026");
         if (!isReset && !isNew) setRemember(stay.checked);
         var p = isUp ? client.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin + location.pathname } })
@@ -118,17 +123,17 @@
           go.disabled = false;
           if (r.error) { say(friendly(r.error, isUp ? "up" : "in"), true); return; }
           if (isReset) { say("If that email has an account, a reset link is on its way. Open it on this device."); return; }
-          if (isNew) { recovering = false; say("Password saved."); unlockWith(r.data && r.data.user ? session : session); return; }
+          if (isNew) { recovering = false; say("Passcode saved."); unlockWith(r.data && r.data.user ? session : session); return; }
           if (isUp && !(r.data && r.data.session)) {
             /* the project still asks new users to confirm their email */
-            if (r.data && r.data.user && Array.isArray(r.data.user.identities) && r.data.user.identities.length === 0) { say("There's already an account for this email. Sign in instead, or reset your password.", true); return; }
+            if (r.data && r.data.user && Array.isArray(r.data.user.identities) && r.data.user.identities.length === 0) { say("There's already an account for this email. Sign in instead, or reset your passcode.", true); return; }
             say("Account created. Check your inbox to confirm your email, then sign in."); return;
           }
           /* signed in: onAuthStateChange unlocks the page */
         }, function (err) { go.disabled = false; say(friendly(err, isUp ? "up" : "in"), true); });
       });
       portal = el("div", { id: "tm-portal", role: "dialog", "aria-modal": "true", "aria-labelledby": "tm-portal-h" }, [form]);
-      form.querySelector("h2").id = "tm-portal-h";
+      (form.querySelector("h2") || form.querySelector("h1") || form.querySelector(".tm-banner")).id = "tm-portal-h";
       document.body.appendChild(portal);
       setTimeout(function () { (isNew ? pass : email).focus(); });
     });

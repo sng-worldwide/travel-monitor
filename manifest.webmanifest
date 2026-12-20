@@ -1,6 +1,6 @@
 {
- "name": "Travel Monitor",
- "short_name": "Travel Monitor",
+ "name": "WORLDVIEW",
+ "short_name": "WORLDVIEW",
  "description": "Visa and tax compliance tracker",
  "start_url": "./",
  "scope": "./",
